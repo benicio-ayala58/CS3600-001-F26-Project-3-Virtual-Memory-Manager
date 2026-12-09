@@ -110,8 +110,14 @@ static void invalidate_tlb(int page_number)
 
 static int search_page_table(int page_number)
 {
-    /* TODO: Return resident frame, or -1 if page is absent. */
-    (void)page_number;
+    if (page_table[page_number].valid) {
+        /* Page is in RAM: return the frame that holds it. */
+        return page_table[page_number].frame_number;
+    }
+
+    /* Page is not in RAM: -1 tells translate_address that a page
+     * fault is needed to load it from BACKING_STORE.bin.
+     */
     return -1;
 }
 
