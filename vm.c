@@ -1,5 +1,5 @@
 /*
- * CS3600 - Virtual Memory Manager 
+ * CS3600 - Virtual Memory Manager
  * Physical memory: 64 frames; TLB: 16 entries
  * TLB replacement: FIFO; physical page replacement: LRU
  *
@@ -20,12 +20,14 @@
 #define TLB_SIZE 16
 #define PHYSICAL_MEMORY_SIZE (NUM_FRAMES * PAGE_SIZE)
 
-typedef struct {
+typedef struct
+{
     int frame_number;
     int valid;
 } PageTableEntry;
 
-typedef struct {
+typedef struct
+{
     int page_number;
     int frame_number;
     int valid;
@@ -129,22 +131,44 @@ static void load_page(int page_number, int frame_number)
 
 static void update_lru(int page_number)
 {
-    /* TODO: Increment access_clock and record this page's
-     * latest reference in last_access[page_number].
-     * Called once for EVERY logical address, including TLB hits.
-     */
+    access_clock++;
+
+    last_access[page_number] = access_clock;
+
     (void)page_number;
 }
 
 static int lru_page_replacement(void)
 {
-    /* TODO: Only called when all 64 frames are occupied.
-     * 1. Find resident page with smallest last_access value.
-     * 2. Invalidate its page-table entry and all TLB mappings.
-     * 3. Return its frame for reuse.
-     * Do not choose the oldest-loaded page (that would be FIFO).
-     */
-    return -1;
+    int victim_page = -1;
+    int victim_frame = -1;
+
+    for (int frame = 0; frame < NUM_FRAMES; frame++)
+    {
+        int page_number = frame_to_page[frame];
+
+        if (page_number == -1)
+        {
+            continue;
+        }
+        if (victim_page == -1 || last_access[page_number] < last_access[victim_page])
+        {
+            victim_page = page_number;
+            victim_frame = frame;
+        }
+    }
+    if (victim_page == -1 || victim_frame == -1)
+    {
+        fprintf(stderr, "Error: no page available for LRU replacement\n");
+        exit(EXIT_FAILURE);
+    }
+    page_table[victim_page].valid = 0;
+    page_table[victim_page].frame_number = -1;
+    invalidate_tlb(victim_page);
+    last_access[victim_page] = 0;
+    frame_to_page[victim_frame] = -1;
+
+    return victim_frame;
 }
 
 static int handle_page_fault(int page_number)
@@ -181,27 +205,43 @@ static int translate_address(int logical_address)
 
 static void print_statistics(void)
 {
-    /* TODO: Print total_addresses, page_faults, page-fault
-     * rate, tlb_hits, and TLB-hit rate. Use two decimals for
-     * percentages and handle zero addresses safely.
-     */
+    double page_fault_rate = 0.0;
+    double tlb_hit_rate = 0.0;
+
+    if (total_addresses > 0)
+    {
+        page_fault_rate = ((double)page_faults / total_addresses) * 100.0;
+        tlb_hit_rate = ((double)tlb_hits / total_addresses) * 100.0;
+    }
+
+    printf("\n========== Performance Statistics ==========\n\n");
+    printf("Total Addresses: %llu\n", total_addresses);
+    printf("Page Faults: %llu\n", page_faults);
+    printf("Page Fault Rate: %.2f%%\n", page_fault_rate);
+    printf("TLB Hits: %llu\n", tlb_hits);
+    printf("TLB Hit Rate: %.2f%%\n", tlb_hit_rate);
+
+    printf("\n============================================\n");
 }
 
 int main(int argc, char *argv[])
 {
-    if (argc != 3) {
+    if (argc != 3)
+    {
         fprintf(stderr, "Usage: %s BACKING_STORE.bin addresses.txt\n", argv[0]);
         return EXIT_FAILURE;
     }
 
     backing_store = fopen(argv[1], "rb");
-    if (backing_store == NULL) {
+    if (backing_store == NULL)
+    {
         perror("Error opening backing store");
         return EXIT_FAILURE;
     }
 
     FILE *address_file = fopen(argv[2], "r");
-    if (address_file == NULL) {
+    if (address_file == NULL)
+    {
         perror("Error opening address file");
         fclose(backing_store);
         return EXIT_FAILURE;
@@ -209,8 +249,10 @@ int main(int argc, char *argv[])
 
     initialize_memory();
     int logical_address;
-    while (fscanf(address_file, "%d", &logical_address) == 1) {
-        if (logical_address < 0 || logical_address > 65535) {
+    while (fscanf(address_file, "%d", &logical_address) == 1)
+    {
+        if (logical_address < 0 || logical_address > 65535)
+        {
             fprintf(stderr, "Invalid logical address: %d\n", logical_address);
             fclose(address_file);
             fclose(backing_store);
@@ -220,7 +262,8 @@ int main(int argc, char *argv[])
         translate_address(logical_address);
     }
 
-    if (ferror(address_file)) {
+    if (ferror(address_file))
+    {
         perror("Error reading address file");
         fclose(address_file);
         fclose(backing_store);
