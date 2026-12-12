@@ -101,16 +101,14 @@ static void initialize_memory(void)
 
 static int get_page_number(int logical_address)
 {
-    /* TODO: Extract the upper eight bits. */
-    (void)logical_address;
-    return -1;
+    // Page number = upper 8 bits 
+    return (logical_address >> 8) & 0xFF;
 }
 
 static int get_offset(int logical_address)
 {
-    /* TODO: Extract the lower eight bits. */
-    (void)logical_address;
-    return -1;
+    // Offset = lower 8 bit
+    return logical_address & 0xFF;
 }
 
 static int search_tlb(int page_number)
@@ -176,8 +174,14 @@ static void invalidate_tlb(int page_number)
 
 static int search_page_table(int page_number)
 {
-    /* TODO: Return resident frame, or -1 if page is absent. */
-    (void)page_number;
+    if (page_table[page_number].valid) {
+        /* Page is in RAM: return the frame that holds it. */
+        return page_table[page_number].frame_number;
+    }
+
+    /* Page is not in RAM: -1 tells translate_address that a page
+     * fault is needed to load it from BACKING_STORE.bin.
+     */
     return -1;
 }
 
@@ -273,20 +277,29 @@ static int handle_page_fault(int page_number)
 
 static int translate_address(int logical_address)
 {
-    /* TODO:
-     * 1. Extract page number and offset.
-     * 2. Search TLB. Count a hit only for a valid TLB match.
-     * 3. On a miss, check page table, then handle page fault
-     *    if absent. Insert resolved mapping into TLB.
-     * 4. Update LRU ONCE for this reference, regardless of
-     *    whether the translation was a TLB hit or page fault.
-     * 5. Compute physical address, read signed 8-bit value.
-     * 6. Print exactly:
-     *    Logical Address: N, Physical Address: N, Value: N
-     * 7. Return physical address.
-     */
-    (void)logical_address;
-    return -1;
+    //split the address into page number and offset. 
+    int page_number = get_page_number(logical_address);
+    int offset = get_offset(logical_address);
+    int frame_number = search_tlb(page_number);
+
+    if (frame_number != -1) {
+        tlb_hits++;
+    } else {
+        frame_number = search_page_table(page_number);
+
+        if (frame_number == -1) {
+            frame_number = handle_page_fault(page_number);
+        }
+        update_tlb(page_number, frame_number);
+    }
+
+    int physical_address = frame_number * PAGE_SIZE + offset;
+    int value = physical_memory[physical_address];
+
+    printf("Logical Address: %d, Physical Address: %d, Value: %d\n",
+           logical_address, physical_address, value);
+
+    return physical_address;
 }
 
 static void print_statistics(void)
